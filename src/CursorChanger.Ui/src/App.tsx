@@ -15,8 +15,11 @@ import {
   ShoppingBag,
   Sun,
   Upload,
+  X,
 } from 'lucide-react';
 import { bridge } from './api/bridge';
+import { BootSplash } from './components/BootSplash';
+import { FeedbackWidget } from './components/FeedbackWidget';
 import { PackCard } from './components/PackCard';
 import { PackInspectorModal } from './components/PackInspectorModal';
 import { PlaygroundView } from './components/PlaygroundView';
@@ -50,6 +53,12 @@ interface ToastMsg {
 export const App: React.FC = () => {
   const [tab, setTab] = useState<NavTab>('library');
   const [booting, setBooting] = useState<boolean>(true);
+  const [splashFading, setSplashFading] = useState<boolean>(false);
+  const [showSplash, setShowSplash] = useState<boolean>(true);
+  const [pixelEditRequest, setPixelEditRequest] = useState<{
+    packId: string;
+    role: CursorRole;
+  } | null>(null);
   const [roles, setRoles] = useState<CursorRoleMetadata[]>([]);
   const [packs, setPacks] = useState<PackDto[]>([]);
   const [providers, setProviders] = useState<StoreProviderInfo[]>([]);
@@ -96,6 +105,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const init = async () => {
+      const startedAt = Date.now();
       try {
         const data = await bridge.invoke<AppInitPayload>('app.init');
         setRoles(data.roles);
@@ -108,7 +118,13 @@ export const App: React.FC = () => {
       } catch (err: any) {
         pushToast('error', err?.message || 'Failed to initialize CursorFlow backend.');
       } finally {
-        setBooting(false);
+        const elapsed = Date.now() - startedAt;
+        const remain = Math.max(0, 820 - elapsed);
+        window.setTimeout(() => {
+          setBooting(false);
+          setSplashFading(true);
+          window.setTimeout(() => setShowSplash(false), 320);
+        }, remain);
       }
     };
 
@@ -385,16 +401,12 @@ export const App: React.FC = () => {
   };
 
   if (booting) {
-    return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center gap-2.5 bg-[#0f0f11] text-zinc-400">
-        <Loader2 className="w-6 h-6 animate-spin text-zinc-200" />
-        <span className="text-xs">Starting CursorFlow Studio...</span>
-      </div>
-    );
+    return <BootSplash fadingOut={false} />;
   }
 
   return (
     <div className="h-screen w-screen flex bg-[#0f0f11] text-zinc-100 overflow-hidden">
+      {showSplash && <BootSplash fadingOut={splashFading} />}
       {/* Minimalist Studio Sidebar */}
       <aside className="w-60 shrink-0 border-r border-[#232328] bg-[#141417] flex flex-col justify-between p-3.5">
         <div className="space-y-5">
@@ -587,8 +599,18 @@ export const App: React.FC = () => {
                     value={libSearch}
                     onChange={(e) => setLibSearch(e.target.value)}
                     placeholder="Filter library..."
-                    className="w-full rounded-lg border border-[#27272e] bg-[#141417] pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-400 focus:outline-none"
+                    className="w-full rounded-lg border border-[#27272e] bg-[#141417] pl-8 pr-7 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-400 focus:outline-none"
                   />
+                  {libSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setLibSearch('')}
+                      title="Clear search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -637,6 +659,8 @@ export const App: React.FC = () => {
             <StudioView
               packs={packs}
               roles={roles}
+              initialPixelEdit={pixelEditRequest}
+              onClearInitialPixelEdit={() => setPixelEditRequest(null)}
               onError={(msg) => pushToast('error', msg)}
               onPackCreated={(name, applied, nextPacks, nextState) => {
                 setPacks(nextPacks);
@@ -703,6 +727,10 @@ export const App: React.FC = () => {
           onClose={() => setInspected(null)}
           onApply={handleApplyPack}
           onOpenRecolor={handleOpenRecolor}
+          onEditRolePixels={(packId, role) => {
+            setPixelEditRequest({ packId, role });
+            setTab('studio');
+          }}
           onPickRoleOverride={handlePickRoleOverride}
           onClearRoleOverride={handleClearRoleOverride}
           onOpenExternalUrl={handleOpenExternalUrl}
@@ -729,8 +757,11 @@ export const App: React.FC = () => {
         />
       )}
 
+      {/* Floating Bottom-Right Feedback & Suggestions Button */}
+      <FeedbackWidget onToast={pushToast} />
+
       {/* Toast Stack */}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-16 right-4 z-50 flex flex-col gap-2 pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}

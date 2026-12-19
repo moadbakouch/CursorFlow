@@ -31,16 +31,28 @@ public sealed partial class PlingOcsProvider : IStoreProvider
         StoreSearchQuery query,
         CancellationToken cancellationToken = default)
     {
-        var searchTerm = query.SearchText?.Trim();
-        var cat = query.Category?.Trim();
+        var rawSearch = query.SearchText?.Trim() ?? "";
+        var cat = query.Category?.Trim() ?? "";
+        bool hasCategory = !string.IsNullOrWhiteSpace(cat) && !cat.Equals("All", StringComparison.OrdinalIgnoreCase);
 
-        if (string.IsNullOrWhiteSpace(searchTerm) &&
-            !string.IsNullOrWhiteSpace(cat) &&
-            !cat.Equals("All", StringComparison.OrdinalIgnoreCase))
+        string searchTerm;
+        if (!string.IsNullOrWhiteSpace(rawSearch) && hasCategory)
         {
-            searchTerm = cat.Equals("Anime", StringComparison.OrdinalIgnoreCase) ? "anime"
-                : cat.Equals("Animated", StringComparison.OrdinalIgnoreCase) ? "animated"
-                : cat;
+            searchTerm = rawSearch.Contains(cat, StringComparison.OrdinalIgnoreCase)
+                ? rawSearch
+                : $"{rawSearch} {cat}";
+        }
+        else if (!string.IsNullOrWhiteSpace(rawSearch))
+        {
+            searchTerm = rawSearch;
+        }
+        else if (hasCategory)
+        {
+            searchTerm = cat;
+        }
+        else
+        {
+            searchTerm = "";
         }
 
         // OCS pages are 0-indexed

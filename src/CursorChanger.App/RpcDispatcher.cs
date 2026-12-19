@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net.Http;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CursorChanger.Core.Engine;
@@ -370,6 +372,51 @@ public sealed class RpcDispatcher
                 return new { pack = created, packs = dtos, state };
             }
 
+            case "studio.loadRolePixels":
+            {
+                var packId = p.GetProperty("packId").GetString() ?? "";
+                var role = Enum.Parse<CursorRole>(p.GetProperty("role").GetString() ?? "Arrow", ignoreCase: true);
+                var pack = _library.GetPackById(packId)
+                    ?? throw new KeyNotFoundException($"Pack '{packId}' not found.");
+                var loaded = await Task.Run(() => CursorStudioEngine.LoadRolePixelsForEditor(pack, role, 32));
+                return new
+                {
+                    width = loaded.Width,
+                    height = loaded.Height,
+                    hotspotX = loaded.HotspotX,
+                    hotspotY = loaded.HotspotY,
+                    rgbaBase64 = Convert.ToBase64String(loaded.Rgba),
+                    packName = pack.Name
+                };
+            }
+
+            case "studio.saveMultiPixelCursors":
+            {
+                var targetPackId = p.TryGetProperty("targetPackId", out var tp) && tp.ValueKind == JsonValueKind.String ? tp.GetString() : null;
+                var newPackName = p.TryGetProperty("newPackName", out var nn) && nn.ValueKind == JsonValueKind.String ? nn.GetString() : null;
+                bool applyNow = !p.TryGetProperty("applyImmediately", out var ap) || ap.GetBoolean();
+                var rolesArr = p.GetProperty("roles");
+                var editedList = new List<(CursorRole Role, int Width, int Height, ushort HotspotX, ushort HotspotY, byte[] Rgba)>();
+
+                foreach (var item in rolesArr.EnumerateArray())
+                {
+                    var role = Enum.Parse<CursorRole>(item.GetProperty("role").GetString() ?? "Arrow", ignoreCase: true);
+                    int w = item.GetProperty("width").GetInt32();
+                    int h = item.GetProperty("height").GetInt32();
+                    ushort hx = (ushort)item.GetProperty("hotspotX").GetInt32();
+                    ushort hy = (ushort)item.GetProperty("hotspotY").GetInt32();
+                    var rgba = Convert.FromBase64String(item.GetProperty("rgbaBase64").GetString() ?? "");
+                    editedList.Add((role, w, h, hx, hy, rgba));
+                }
+
+                var updated = await Task.Run(() =>
+                    CursorStudioEngine.SaveMultiRolePixelCursors(_library, targetPackId, newPackName, editedList));
+                var state = applyNow ? await Task.Run(() => _engine.ApplyPack(updated)) : _engine.GetCurrentState();
+                _onLibraryOrStateChanged();
+                var dtos = await Task.Run(BuildPackDtos);
+                return new { pack = updated, packs = dtos, state };
+            }
+
             case "studio.savePixelCursor":
             {
                 var targetPackId = p.TryGetProperty("targetPackId", out var tp) && tp.ValueKind == JsonValueKind.String ? tp.GetString() : null;
@@ -426,6 +473,45 @@ public sealed class RpcDispatcher
                 return new { minimized = true };
             }
 
+            case "feedback.submit":
+            {
+                var category = p.TryGetProperty("category", out var c) && c.ValueKind == JsonValueKind.String
+                    ? c.GetString() ?? "Suggestion"
+                    : "Suggestion";
+                var title = p.TryGetProperty("title", out var t) && t.ValueKind == JsonValueKind.String
+                    ? (t.GetString() ?? "").Trim()
+                    : "";
+                var message = p.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String
+                    ? (m.GetString() ?? "").Trim()
+                    : "";
+                bool includeDiag = !p.TryGetProperty("includeDiagnostics", out var d) || d.GetBoolean();
+
+                if (string.IsNullOrWhiteSpace(message))
+                    throw new InvalidOperationException("Please enter your feedback or suggestion before sending.");
+
+                var issueTitle = string.IsNullOrWhiteSpace(title)
+                    ? $"[{category}] User Feedback"
+                    : $"[{category}] {title}";
+
+                var sb = new StringBuilder();
+                sb.AppendLine($"### Category: {category}");
+                sb.AppendLine();
+                sb.AppendLine(message);
+                if (includeDiag)
+                {
+                    var st = _engine.GetCurrentState();
+                    sb.AppendLine();
+                    sb.AppendLine("---");
+                    sb.AppendLine($"- **App Version**: `v0.1.2`");
+                    sb.AppendLine($"- **OS**: `{Environment.OSVersion}`");
+                    sb.AppendLine($"- **Active Scheme**: `{st.ActiveSchemeName}`");
+                    sb.AppendLine($"- **Cursor Size**: `{st.CursorBaseSize}px`");
+                }
+                var body = sb.ToString();
+
+                return await SubmitFeedbackAsync(category, issueTitle, body);
+            }
+
             default:
                 throw new NotSupportedException($"Unknown RPC method '{method}'.");
         }
@@ -467,5 +553,84 @@ public sealed class RpcDispatcher
         var previews = _library.GetPackPreviews(pack, primaryRolesOnly: true);
         int mappedCount = CursorRoleCatalog.All.Count(m => pack.GetResolvedFilePath(m.Role) is not null);
         return new PackDto(pack, previews, mappedCount);
+    }
+
+    private const string PrivateFeedbackRepo = "moadbakouch/CursorFlow-Feedback";
+    private const string PublicFallbackRepo = "moadbakouch/CursorFlow";
+    // Optional: set to your deployed Cloudflare Worker URL (see docs/feedback-relay-worker.js)
+    // so public users can also post directly to your private repo without exposing any GitHub token.
+    private const string FeedbackRelayEndpoint = "";
+
+    private static async Task<object> SubmitFeedbackAsync(string category, string title, string body)
+    {
+        var relayUrl = Environment.GetEnvironmentVariable("CURSORFLOW_FEEDBACK_URL");
+        if (string.IsNullOrWhiteSpace(relayUrl))
+            relayUrl = FeedbackRelayEndpoint;
+
+        // 1. Direct POST to private feedback relay (if configured)
+        if (!string.IsNullOrWhiteSpace(relayUrl) &&
+            Uri.TryCreate(relayUrl, UriKind.Absolute, out var relayUri) &&
+            relayUri.Scheme == Uri.UriSchemeHttps)
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            var payload = JsonSerializer.Serialize(new { category, title, body }, JsonOpts);
+            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+            using var resp = await http.PostAsync(relayUri, content);
+            if (resp.IsSuccessStatusCode)
+            {
+                return new { mode = "private-relay", message = "Sent privately to CursorFlow Feedback!" };
+            }
+        }
+
+        // 2. Direct private GitHub Issue via authenticated local gh CLI (for private inbox repo)
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = "gh",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("issue");
+            psi.ArgumentList.Add("create");
+            psi.ArgumentList.Add("--repo");
+            psi.ArgumentList.Add(PrivateFeedbackRepo);
+            psi.ArgumentList.Add("--title");
+            psi.ArgumentList.Add(title);
+            psi.ArgumentList.Add("--body");
+            psi.ArgumentList.Add(body);
+
+            using var proc = Process.Start(psi);
+            if (proc is not null)
+            {
+                var stdout = await proc.StandardOutput.ReadToEndAsync();
+                await proc.WaitForExitAsync();
+                if (proc.ExitCode == 0)
+                {
+                    return new
+                    {
+                        mode = "private-github",
+                        url = stdout.Trim(),
+                        message = "Sent directly to private GitHub Feedback inbox!"
+                    };
+                }
+            }
+        }
+        catch
+        {
+            // Fall through to pre-filled GitHub issue form
+        }
+
+        // 3. Zero-setup fallback: open pre-filled GitHub issue form in browser
+        var fallbackUrl = $"https://github.com/{PublicFallbackRepo}/issues/new?title={Uri.EscapeDataString(title)}&body={Uri.EscapeDataString(body)}";
+        Process.Start(new ProcessStartInfo(fallbackUrl) { UseShellExecute = true });
+        return new
+        {
+            mode = "browser",
+            url = fallbackUrl,
+            message = "Opened pre-filled GitHub Feedback form in your browser."
+        };
     }
 }

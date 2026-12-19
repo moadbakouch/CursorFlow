@@ -85,3 +85,36 @@ input[type="range"].studio-slider::-webkit-slider-thumb:hover {
 ::-webkit-scrollbar-thumb:hover {
   background: #3f3f46;
 }
+
+@keyframes bootDrawPath {
+  0% {
+    stroke-dashoffset: 120;
+    fill-opacity: 0;
+  }
+  55% {
+    stroke-dashoffset: 0;
+    fill-opacity: 0;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    fill-opacity: 1;
+  }
+}
+
+@keyframes bootProgressSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(260%);
+  }
+}
+
+.boot-cursor-path {
+  stroke-dasharray: 120;
+  animation: bootDrawPath 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.boot-bar-runner {
+  animation: bootProgressSlide 1.05s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}

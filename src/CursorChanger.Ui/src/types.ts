@@ -141,7 +141,10 @@ export interface RecolorOptions {
 export interface StudioDesignSpec {
   name: string;
   pointerStyle: 'sharp' | 'rounded' | 'dart' | 'minimal' | 'pixel' | 'crosshair';
-  animationStyle: 'ring' | 'orbit' | 'pulse' | 'radar';
+  animationStyle: 'ring' | 'orbit' | 'pulse' | 'radar' | 'dots';
+  handStyle: 'classic' | 'minimal' | 'ring' | 'target';
+  textStyle: 'serif' | 'slim' | 'rounded' | 'bracket';
+  crosshairStyle: 'open' | 'dot' | 'brackets' | 'plus';
   fillHex: string;
   outlineHex: string;
   accentHex: string;

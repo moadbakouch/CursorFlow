@@ -18,15 +18,15 @@ A fast, lightweight Windows 10/11 desktop app to switch **all 17 system cursor s
   - **Mix-and-Match Kit Picker**: Combine individual cursor roles from any packs in your library.
 - **Safety & Recovery**: Automatic first-run backup of your original cursors, 1-click **Reset Windows Default**, and **Minimize to System Tray**.
 
-## Download & Run (v0.1.0)
+## Download & Run (v0.1.2)
 
-1. Download `CursorFlow-v0.1.0-win-x64.zip` from the [Releases](../../releases) page.
+1. Download `CursorFlow-v0.1.2-win-x64.zip` from the [Releases](../../releases) page.
 2. Extract the folder anywhere and run `CursorFlow.exe`.
 3. **Requirements**: Windows 10 or Windows 11 (x64) with [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) and Microsoft Edge WebView2 Runtime (pre-installed on Windows 11).
 
 ### Note on Windows SmartScreen
 
-Because v0.1.0 is an open-source community release without a paid EV code-signing certificate, Windows SmartScreen may show an *"Unrecognized app"* prompt on first run.
+Because v0.1.2 is an open-source community release without a paid EV code-signing certificate, Windows SmartScreen may show an *"Unrecognized app"* prompt on first run.
 - `CursorFlow.exe` runs strictly as `asInvoker` (no UAC/Admin prompt), uses a standard uncompressed multi-file .NET build (no packers or obfuscators), and only extracts allowlisted cursor/image/scheme extensions.
 - You can verify the download against `SHA256SUMS.txt` on the Release page or build directly from source below.
 

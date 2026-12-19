@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, ExternalLink, Palette, RotateCcw, Upload, X } from 'lucide-react';
+import { Check, ExternalLink, Palette, Pencil, RotateCcw, Upload, X } from 'lucide-react';
 import type {
   CursorPack,
   CursorPreviewData,
@@ -17,6 +17,7 @@ interface Props {
   onClose: () => void;
   onApply: (packId: string) => void;
   onOpenRecolor: (packId: string) => void;
+  onEditRolePixels: (packId: string, role: CursorRole) => void;
   onPickRoleOverride: (packId: string, role: CursorRole) => void;
   onClearRoleOverride: (packId: string, role: CursorRole) => void;
   onOpenExternalUrl: (url: string) => void;
@@ -30,6 +31,7 @@ export const PackInspectorModal: React.FC<Props> = ({
   onClose,
   onApply,
   onOpenRecolor,
+  onEditRolePixels,
   onPickRoleOverride,
   onClearRoleOverride,
   onOpenExternalUrl,
@@ -138,14 +140,27 @@ export const PackInspectorModal: React.FC<Props> = ({
                         : 'Windows Aero fallback'}
                     </p>
 
-                    <div className="flex items-center gap-1.5 mt-2">
+                    <div className="flex items-center gap-1.5 mt-2 flex-wrap">
                       <button
                         type="button"
                         onClick={() => onPickRoleOverride(pack.id, meta.role)}
                         className="inline-flex items-center gap-1 rounded-md bg-[#222228] hover:bg-[#2c2c34] px-2 py-1 text-[10px] font-medium text-zinc-200 transition cursor-pointer"
                       >
-                        <Upload className="w-2.5 h-2.5" /> Swap .cur/.ani
+                        <Upload className="w-2.5 h-2.5" /> Swap
                       </button>
+                      {prev && !prev.isAnimated && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onClose();
+                            onEditRolePixels(pack.id, meta.role);
+                          }}
+                          title="Edit this .cur in the 32×32 Pixel & Hotspot Editor"
+                          className="inline-flex items-center gap-1 rounded-md bg-[#222228] hover:bg-[#2c2c34] px-2 py-1 text-[10px] font-medium text-zinc-200 transition cursor-pointer"
+                        >
+                          <Pencil className="w-2.5 h-2.5" /> Edit Pixels
+                        </button>
+                      )}
                       {hasOverride && (
                         <button
                           type="button"

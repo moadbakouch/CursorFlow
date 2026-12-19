@@ -464,6 +464,34 @@ public sealed class CursorChangerCoreTests : IDisposable
         Assert.Equal(3, decoded.HotspotY);
     }
 
+    [Fact]
+    public void CursorStudioEngine_LoadsExistingNonAnimatedCurAndSavesMultiRolePixelPack()
+    {
+        var appRoot = Path.Combine(_tempRoot, "pixel-load-appdata");
+        var lib = new CursorLibraryManager(appRoot);
+        var builtIn = lib.GetPackById(BuiltInPackGenerator.Themes[0].Id)!;
+
+        // Non-animated .cur loads cleanly
+        var loadedArrow = CursorStudioEngine.LoadRolePixelsForEditor(builtIn, CursorRole.Arrow, 32);
+        Assert.Equal(32, loadedArrow.Width);
+        Assert.Equal(32, loadedArrow.Height);
+        Assert.Equal(32 * 32 * 4, loadedArrow.Rgba.Length);
+
+        // Animated .ani Wait cursor is cleanly rejected for pixel editor
+        Assert.Throws<InvalidOperationException>(() =>
+            CursorStudioEngine.LoadRolePixelsForEditor(builtIn, CursorRole.Wait, 32));
+
+        // Multi-role pixel save creates a pack with both edited roles
+        var loadedText = CursorStudioEngine.LoadRolePixelsForEditor(builtIn, CursorRole.IBeam, 32);
+        var saved = CursorStudioEngine.SaveMultiRolePixelCursors(lib, null, "Multi Pixel Suite",
+        [
+            (CursorRole.Arrow, 32, 32, (ushort)loadedArrow.HotspotX, (ushort)loadedArrow.HotspotY, loadedArrow.Rgba),
+            (CursorRole.IBeam, 32, 32, (ushort)loadedText.HotspotX, (ushort)loadedText.HotspotY, loadedText.Rgba)
+        ]);
+        Assert.Equal(2, saved.RoleFiles.Count);
+        Assert.True(File.Exists(saved.GetResolvedFilePath(CursorRole.IBeam)));
+    }
+
     private sealed class FakeRegistryAdapter : IRegistryAdapter
     {
         public string SchemeName { get; private set; } = "PreExistingScheme";

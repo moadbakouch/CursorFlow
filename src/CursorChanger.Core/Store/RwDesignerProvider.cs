@@ -56,24 +56,42 @@ public sealed partial class RwDesignerProvider : IStoreProvider
         StoreSearchQuery query,
         CancellationToken cancellationToken = default)
     {
-        string url;
-        var searchTerm = query.SearchText?.Trim();
-        if (string.IsNullOrWhiteSpace(searchTerm) &&
-            !string.IsNullOrWhiteSpace(query.Category) &&
-            !query.Category.Equals("All", StringComparison.OrdinalIgnoreCase))
+        var rawSearch = query.SearchText?.Trim() ?? "";
+        var cat = query.Category?.Trim() ?? "";
+        bool hasCategory = !string.IsNullOrWhiteSpace(cat) && !cat.Equals("All", StringComparison.OrdinalIgnoreCase);
+
+        string searchTerm;
+        if (!string.IsNullOrWhiteSpace(rawSearch) && hasCategory)
         {
-            searchTerm = query.Category;
+            searchTerm = rawSearch.Contains(cat, StringComparison.OrdinalIgnoreCase)
+                ? rawSearch
+                : $"{rawSearch} {cat}";
+        }
+        else if (!string.IsNullOrWhiteSpace(rawSearch))
+        {
+            searchTerm = rawSearch;
+        }
+        else if (hasCategory)
+        {
+            searchTerm = cat;
+        }
+        else
+        {
+            searchTerm = "";
         }
 
+        string url;
         if (!string.IsNullOrWhiteSpace(searchTerm))
         {
+            // RW-Designer search returns all top matches on page 1
+            if (query.Page > 1)
+                return [];
             var encoded = Uri.EscapeDataString(searchTerm);
             url = $"{BaseUrl}/cursor-library?search={encoded}";
         }
         else
         {
             int offset = Math.Max(0, (query.Page - 1) * 20);
-            // /cursor-library/set-0 returns popular/featured sets rather than uncurated newest uploads
             url = $"{BaseUrl}/cursor-library/set-{offset}";
         }
 

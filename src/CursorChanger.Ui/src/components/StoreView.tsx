@@ -9,6 +9,7 @@ import {
   RefreshCw,
   Search,
   Sun,
+  X,
 } from 'lucide-react';
 import { bridge } from '../api/bridge';
 import type {
@@ -92,6 +93,16 @@ export const StoreView: React.FC<Props> = ({
     }
   };
 
+  // Live debounced search as user types
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === appliedSearch) return;
+    const t = window.setTimeout(() => {
+      setAppliedSearch(trimmed);
+    }, 380);
+    return () => window.clearTimeout(t);
+  }, [searchInput, appliedSearch]);
+
   useEffect(() => {
     fetchStore(providerId, category, appliedSearch, 1, false);
   }, [providerId, category, appliedSearch]);
@@ -154,9 +165,22 @@ export const StoreView: React.FC<Props> = ({
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search Bibata, macOS, neon, minecraft..."
-                className="w-full rounded-lg border border-[#2c2c34] bg-[#101013] pl-8 pr-3 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-400 focus:outline-none"
+                placeholder="Search Bibata, macOS, neon, anime..."
+                className="w-full rounded-lg border border-[#2c2c34] bg-[#101013] pl-8 pr-7 py-1.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-400 focus:outline-none"
               />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput('');
+                    setAppliedSearch('');
+                  }}
+                  title="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-200 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
             <button
               type="submit"
@@ -184,21 +208,41 @@ export const StoreView: React.FC<Props> = ({
           </form>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-[#222227]">
-          {CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategory(cat)}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
-                category === cat
-                  ? 'bg-[#2a2a33] text-zinc-100'
-                  : 'text-zinc-500 hover:text-zinc-300'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
+        <div className="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-[#222227]">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategory(cat)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                  category === cat
+                    ? 'bg-[#2a2a33] text-zinc-100'
+                    : 'text-zinc-500 hover:text-zinc-300'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] text-zinc-500">
+            <span>{items.length} results</span>
+            {(category !== 'All' || appliedSearch || providerId !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setProviderId('all');
+                  setCategory('All');
+                  setSearchInput('');
+                  setAppliedSearch('');
+                }}
+                className="text-zinc-300 hover:text-white underline cursor-pointer"
+              >
+                Reset filters
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -358,7 +402,7 @@ export const StoreView: React.FC<Props> = ({
             })}
           </div>
 
-          {hasMore && !appliedSearch && (
+          {hasMore && (
             <div className="flex justify-center pt-2">
               <button
                 type="button"
@@ -367,7 +411,7 @@ export const StoreView: React.FC<Props> = ({
                 className="inline-flex items-center gap-2 rounded-lg border border-[#2c2c34] bg-[#1a1a1f] hover:bg-[#24242b] px-5 py-2 text-xs font-medium text-zinc-200 transition cursor-pointer disabled:opacity-50"
               >
                 {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                Load More Community Packs
+                Load More Packs
               </button>
             </div>
           )}
