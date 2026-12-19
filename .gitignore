@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+.nuget/
+nuget.config
+.dotnet_home/
+node_modules/
+dist/
+*.tsbuildinfo
+release/
+src/CursorChanger.App/wwwroot/
